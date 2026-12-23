@@ -132,8 +132,11 @@ pub fn scan_directory_with_progress(
             }
         };
 
-        for item in read_dir {
-            if progress.is_some_and(ScanProgress::is_canceled) {
+        let mut batch_files = 0usize;
+        let mut batch_bytes = 0u64;
+
+        for (item_idx, item) in read_dir.enumerate() {
+            if (item_idx & 63) == 0 && progress.is_some_and(ScanProgress::is_canceled) {
                 canceled = true;
                 break;
             }
@@ -186,10 +189,8 @@ pub fn scan_directory_with_progress(
                 } else {
                     let size = target_meta.len();
                     result.total_bytes = result.total_bytes.saturating_add(size);
-                    if let Some(p) = progress {
-                        p.scanned_files.fetch_add(1, Ordering::Relaxed);
-                        p.scanned_bytes.fetch_add(size, Ordering::Relaxed);
-                    }
+                    batch_files += 1;
+                    batch_bytes = batch_bytes.saturating_add(size);
                     result.entries.push(ScanEntry {
                         path,
                         size_bytes: size,
@@ -214,9 +215,15 @@ pub fn scan_directory_with_progress(
                 };
                 let size = meta.len();
                 result.total_bytes = result.total_bytes.saturating_add(size);
-                if let Some(p) = progress {
-                    p.scanned_files.fetch_add(1, Ordering::Relaxed);
-                    p.scanned_bytes.fetch_add(size, Ordering::Relaxed);
+                batch_files += 1;
+                batch_bytes = batch_bytes.saturating_add(size);
+                if batch_files >= 64 {
+                    if let Some(p) = progress {
+                        p.scanned_files.fetch_add(batch_files, Ordering::Relaxed);
+                        p.scanned_bytes.fetch_add(batch_bytes, Ordering::Relaxed);
+                    }
+                    batch_files = 0;
+                    batch_bytes = 0;
                 }
                 result.entries.push(ScanEntry {
                     path,
@@ -224,6 +231,12 @@ pub fn scan_directory_with_progress(
                     modified: meta.modified().ok(),
                     is_dir: false,
                 });
+            }
+        }
+        if batch_files > 0 {
+            if let Some(p) = progress {
+                p.scanned_files.fetch_add(batch_files, Ordering::Relaxed);
+                p.scanned_bytes.fetch_add(batch_bytes, Ordering::Relaxed);
             }
         }
         if canceled {

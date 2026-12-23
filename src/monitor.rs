@@ -1,4 +1,7 @@
-use sysinfo::{Disks, Networks, ProcessesToUpdate, System};
+use sysinfo::{
+    CpuRefreshKind, DiskRefreshKind, Disks, MemoryRefreshKind, Networks, Process,
+    ProcessRefreshKind, ProcessesToUpdate, System,
+};
 
 /// Point-in-time snapshot of system resources.
 #[derive(Debug, Clone, Default)]
@@ -107,9 +110,11 @@ pub struct SystemMonitor {
 impl SystemMonitor {
     pub fn new() -> Result<Self, sysinfo::Error> {
         let mut system = System::new()?;
-        system.refresh_cpu_usage();
-        system.refresh_memory();
-        let disks = Disks::new_with_refreshed_list()?;
+        system.refresh_cpu_specifics(CpuRefreshKind::nothing().with_usage());
+        system.refresh_memory_specifics(MemoryRefreshKind::nothing().with_ram());
+        let disks = Disks::new_with_refreshed_list_specifics(
+            DiskRefreshKind::nothing().with_storage(),
+        )?;
         let networks = Networks::new_with_refreshed_list()?;
         Ok(Self {
             system,
@@ -120,11 +125,17 @@ impl SystemMonitor {
 
     /// Refreshes CPU, memory, disks, networks, and top `top_n` memory-consuming processes.
     pub fn refresh(&mut self, top_n: usize) -> SystemSnapshot {
-        self.system.refresh_cpu_usage();
-        self.system.refresh_memory();
         self.system
-            .refresh_processes(ProcessesToUpdate::All, true);
-        self.disks.refresh(true);
+            .refresh_cpu_specifics(CpuRefreshKind::nothing().with_usage());
+        self.system
+            .refresh_memory_specifics(MemoryRefreshKind::nothing().with_ram());
+        self.system.refresh_processes_specifics(
+            ProcessesToUpdate::All,
+            true,
+            ProcessRefreshKind::nothing().with_memory().with_cpu(),
+        );
+        self.disks
+            .refresh_specifics(true, DiskRefreshKind::nothing().with_storage());
         self.networks.refresh(true);
 
         let disks = self
@@ -145,32 +156,30 @@ impl SystemMonitor {
             )
         });
 
-        let mut top_processes: Vec<ProcessSnapshot> = self
-            .system
-            .processes()
-            .values()
-            .map(|p| ProcessSnapshot {
-                pid: p.pid().as_u32(),
-                name: p.name().to_string_lossy().into_owned(),
-                memory_bytes: p.memory(),
-                cpu_usage: p.cpu_usage(),
-            })
-            .collect();
-
-        let cmp = |a: &ProcessSnapshot, b: &ProcessSnapshot| {
-            b.memory_bytes
-                .cmp(&a.memory_bytes)
-                .then_with(|| a.pid.cmp(&b.pid))
-        };
-        if top_n == 0 {
-            top_processes.clear();
-        } else if top_n < top_processes.len() {
-            top_processes.select_nth_unstable_by(top_n, cmp);
-            top_processes.truncate(top_n);
-            top_processes.sort_unstable_by(cmp);
+        let top_processes = if top_n == 0 {
+            Vec::new()
         } else {
-            top_processes.sort_unstable_by(cmp);
-        }
+            let mut proc_refs: Vec<&Process> = self.system.processes().values().collect();
+            let cmp = |a: &&Process, b: &&Process| {
+                b.memory()
+                    .cmp(&a.memory())
+                    .then_with(|| a.pid().as_u32().cmp(&b.pid().as_u32()))
+            };
+            if top_n < proc_refs.len() {
+                proc_refs.select_nth_unstable_by(top_n, cmp);
+                proc_refs.truncate(top_n);
+            }
+            proc_refs.sort_unstable_by(cmp);
+            proc_refs
+                .into_iter()
+                .map(|p| ProcessSnapshot {
+                    pid: p.pid().as_u32(),
+                    name: p.name().to_string_lossy().into_owned(),
+                    memory_bytes: p.memory(),
+                    cpu_usage: p.cpu_usage(),
+                })
+                .collect()
+        };
 
         SystemSnapshot {
             cpu_usage_percent: self.system.global_cpu_usage(),

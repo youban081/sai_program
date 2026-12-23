@@ -8,7 +8,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 const PARTIAL_HASH_BYTES: usize = 4 * 1024;
-const STREAM_BUFFER_BYTES: usize = 64 * 1024;
 const PARALLEL_HASH_THRESHOLD: usize = 4;
 
 /// A set of files with identical size and identical BLAKE3 digest.
@@ -50,7 +49,7 @@ pub struct DuplicateReport {
 /// 3. Compute full streaming BLAKE3 hashes (in parallel via `std::thread::scope` for larger
 ///    buckets) using fixed `[u8; 32]` digests as map keys.
 pub fn find_duplicates(entries: &[ScanEntry], min_size_bytes: u64) -> DuplicateReport {
-    let mut by_size: HashMap<u64, Vec<&Path>> = HashMap::new();
+    let mut by_size: HashMap<u64, Vec<&Path>> = HashMap::with_capacity(entries.len() / 2);
     let effective_min = min_size_bytes.max(1);
 
     for entry in entries {
@@ -72,7 +71,8 @@ pub fn find_duplicates(entries: &[ScanEntry], min_size_bytes: u64) -> DuplicateR
 
         let candidates: Vec<&Path> = if size_bytes > PARTIAL_HASH_BYTES as u64 {
             let prehashed = hash_files_prefix(&paths);
-            let mut by_prefix: HashMap<[u8; 32], Vec<&Path>> = HashMap::new();
+            let mut by_prefix: HashMap<[u8; 32], Vec<&Path>> =
+                HashMap::with_capacity(prehashed.len());
             for (path, outcome) in prehashed {
                 match outcome {
                     Ok(digest) => by_prefix.entry(digest).or_default().push(path),
@@ -96,7 +96,7 @@ pub fn find_duplicates(entries: &[ScanEntry], min_size_bytes: u64) -> DuplicateR
         }
 
         let hashed = hash_files_full(&candidates);
-        let mut by_hash: HashMap<[u8; 32], Vec<PathBuf>> = HashMap::new();
+        let mut by_hash: HashMap<[u8; 32], Vec<PathBuf>> = HashMap::with_capacity(hashed.len());
 
         for (path, outcome) in hashed {
             match outcome {
@@ -211,16 +211,7 @@ fn blake3_prefix_digest(path: &Path) -> io::Result<[u8; 32]> {
 fn blake3_file_digest(path: &Path) -> io::Result<[u8; 32]> {
     let mut file = File::open(path)?;
     let mut hasher = blake3::Hasher::new();
-    let mut buffer = [0u8; STREAM_BUFFER_BYTES];
-
-    loop {
-        let read = file.read(&mut buffer)?;
-        if read == 0 {
-            break;
-        }
-        hasher.update(&buffer[..read]);
-    }
-
+    hasher.update_reader(&mut file)?;
     Ok(*hasher.finalize().as_bytes())
 }
 

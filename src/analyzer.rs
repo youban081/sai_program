@@ -219,8 +219,7 @@ fn expand_roots_for_parallelism(roots: &[PathBuf], options: &ScanOptions) -> Vec
     for entry in read_dir.flatten() {
         saw_any = true;
         let path = entry.path();
-        if let Ok(meta) = fs::symlink_metadata(&path) {
-            let ft = meta.file_type();
+        if let Ok(ft) = entry.file_type() {
             if ft.is_symlink() && !options.follow_symlinks {
                 continue;
             }
@@ -230,12 +229,30 @@ fn expand_roots_for_parallelism(roots: &[PathBuf], options: &ScanOptions) -> Vec
                     max_depth: child_max_depth,
                 });
             } else if ft.is_file() {
-                items.push(WorkItem::File(ScanEntry {
-                    path,
-                    size_bytes: meta.len(),
-                    modified: meta.modified().ok(),
-                    is_dir: false,
-                }));
+                if let Ok(meta) = entry.metadata() {
+                    items.push(WorkItem::File(ScanEntry {
+                        path,
+                        size_bytes: meta.len(),
+                        modified: meta.modified().ok(),
+                        is_dir: false,
+                    }));
+                }
+            } else if ft.is_symlink() {
+                if let Ok(meta) = fs::metadata(&path) {
+                    if meta.is_dir() {
+                        items.push(WorkItem::Dir {
+                            path,
+                            max_depth: child_max_depth,
+                        });
+                    } else if meta.is_file() {
+                        items.push(WorkItem::File(ScanEntry {
+                            path,
+                            size_bytes: meta.len(),
+                            modified: meta.modified().ok(),
+                            is_dir: false,
+                        }));
+                    }
+                }
             }
         }
     }

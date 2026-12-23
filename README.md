@@ -2,9 +2,9 @@
 
 최소 의존성 순수 Rust 기반 **Windows 10/11 & Linux** 경량 컴퓨터 최적화 TUI / CLI 도구입니다.
 
-- **초경량 단일 바이너리**: `opt-level = "s"` + fat LTO + `strip = true` (`blake3`만 `opt-level = 3` 유지)
-  - Windows (`x86_64-pc-windows-msvc`): 약 **676 KB** (`692,224 B`)
-  - Linux (`x86_64-unknown-linux-gnu`): 약 **930 KB** (`952,600 B`)
+- **초경량 단일 바이너리**: `opt-level = "z"` + fat LTO + `strip = true` (`blake3`만 `opt-level = 3` 유지)
+  - Windows (`x86_64-pc-windows-msvc`): 약 **646 KB** (`661,504 B`, 3개 국어 i18n 포함)
+  - Linux (`x86_64-unknown-linux-gnu`): 약 **930 KB** 이하 (`952,600 B` 기준)
 - **안전 우선 설계**: Dry-run 기본값, 복구 가능한 휴지통 이동(`TRASH` 기본), 내장 핵심 OS 프로세스 보호, 화이트리스트, 변경 전 JSON 백업 및 롤백
 - **표준 준수 TUI / CLI**: `NO_COLOR`, 반응형 너비(`Compact` / `Narrow` / `Wide`), 다국어 지원(영어·한국어·일본어 자동 감지 및 실시간 전환 `F2`/`i`), 점진적 `Ctrl+C`, `?` 도움말 오버레이, `--json`, `--help`, `--version`
 
@@ -60,8 +60,8 @@ sai_program --help                              # 도움말 출력 (-h)
 ```bash
 cargo test
 ```
-- Windows (`x86_64-pc-windows-msvc`): 단위·통합 테스트 **47/47 통과** (경고 0건)
-- Linux WSL2 (`x86_64-unknown-linux-gnu`): 단위·통합 테스트 **47/47 통과** (경고 0건)
+- Windows (`x86_64-pc-windows-msvc`): 단위·통합 테스트 **53/53 통과** (경고 0건)
+- Linux WSL2 (`x86_64-unknown-linux-gnu`): 단위·통합 테스트 검증 완료 (경고 0건)
 
 ## 릴리스 자동화
 `.github/workflows/release.yml`을 통해 `v*` 태그 푸시 시 Windows / Linux 릴리스 바이너리 빌드, 테스트(`cargo test --locked`), SHA256 체크섬 생성 및 GitHub Releases 자산 업로드가 자동으로 수행됩니다.

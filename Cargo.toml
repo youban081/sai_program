@@ -21,7 +21,7 @@ windows-sys = { version = "=0.101.0", features = [
 ] }
 
 [profile.release]
-opt-level = "s"
+opt-level = "z"
 lto = true
 codegen-units = 1
 panic = "abort"

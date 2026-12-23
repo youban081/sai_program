@@ -62,30 +62,39 @@ pub fn run_tui(config: crate::config::AppConfig) -> io::Result<()> {
     let mut prev_tab = state.active_tab;
     let mut prev_lines: Vec<String> = Vec::new();
     let mut last_size = size().unwrap_or((80, 24));
+    let mut needs_render = true;
 
     loop {
-        let (width, height) = last_size;
-        let lines = render_styled_frame(&state, width, height, theme);
+        if needs_render {
+            let (width, height) = last_size;
+            let lines = render_styled_frame(&state, width, height, theme);
 
-        // Line-diff rendering: only rewrite rows that changed since the previous frame.
-        let mut dirty = false;
-        for (idx, line) in lines.iter().enumerate() {
-            if prev_lines.get(idx) != Some(line) {
-                queue!(out, MoveTo(0, idx as u16), Clear(ClearType::UntilNewLine))?;
-                write!(out, "{line}")?;
+            // Line-diff rendering: only rewrite rows that changed since the previous frame.
+            let mut dirty = false;
+            for (idx, line) in lines.iter().enumerate() {
+                if prev_lines.get(idx) != Some(line) {
+                    queue!(out, MoveTo(0, idx as u16), Clear(ClearType::UntilNewLine))?;
+                    write!(out, "{line}")?;
+                    dirty = true;
+                }
+            }
+            if prev_lines.len() > lines.len() {
+                queue!(out, MoveTo(0, lines.len() as u16), Clear(ClearType::FromCursorDown))?;
                 dirty = true;
             }
-        }
-        if prev_lines.len() > lines.len() {
-            queue!(out, MoveTo(0, lines.len() as u16), Clear(ClearType::FromCursorDown))?;
-            dirty = true;
-        }
-        if dirty {
-            out.flush()?;
-            prev_lines = lines;
+            if dirty {
+                out.flush()?;
+                prev_lines = lines;
+            }
+            needs_render = false;
         }
 
-        let timeout = tick_rate
+        let poll_rate = if state.bg_scan.is_some() {
+            Duration::from_millis(120)
+        } else {
+            tick_rate
+        };
+        let timeout = poll_rate
             .checked_sub(last_tick.elapsed())
             .unwrap_or(Duration::from_millis(0));
 
@@ -113,21 +122,28 @@ pub fn run_tui(config: crate::config::AppConfig) -> io::Result<()> {
                         last_tick = Instant::now();
                     }
                     prev_tab = state.active_tab;
+                    needs_render = true;
                 }
                 Event::Resize(w, h) => {
                     last_size = (w, h);
                     prev_lines.clear();
                     queue!(out, MoveTo(0, 0), Clear(ClearType::All))?;
+                    needs_render = true;
                 }
                 _ => {}
             }
         }
 
+        let had_bg = state.bg_scan.is_some();
         state.poll_background_scan();
+        if had_bg || state.bg_scan.is_some() {
+            needs_render = true;
+        }
 
         if last_tick.elapsed() >= tick_rate {
             if state.active_tab == ActiveTab::Monitor && !state.show_help {
                 state.snapshot = monitor.refresh(8);
+                needs_render = true;
             }
             last_tick = Instant::now();
         }
