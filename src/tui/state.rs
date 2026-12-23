@@ -18,7 +18,7 @@ use crate::startup::{
     disable_startup_entry, list_startup_entries, restore_backup, StartupEntry,
 };
 use crate::trash::DeleteStrategy;
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -866,6 +866,9 @@ impl AppState {
     }
 
     pub fn handle_key(&mut self, key: KeyEvent, monitor: Option<&mut SystemMonitor>) {
+        if key.kind == KeyEventKind::Release {
+            return;
+        }
         // Progressive Ctrl+C (GitHub TUIKit): cancel inner task/overlay before quitting.
         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
             if let Some(bg) = &self.bg_scan {

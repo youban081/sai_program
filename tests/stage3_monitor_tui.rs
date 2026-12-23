@@ -1,4 +1,4 @@
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use sai_program::config::AppConfig;
 use sai_program::monitor::{
     diagnose_memory, MemoryPressure, ProcessSnapshot, SystemMonitor, SystemSnapshot,
@@ -85,4 +85,27 @@ fn tui_state_switches_tabs_and_guards_delete_confirmation() {
 
     state.handle_key(key(KeyCode::Char('q')), None);
     assert!(state.should_quit);
+}
+
+#[test]
+fn tui_ignores_key_release_events() {
+    let mut state = AppState::new(AppConfig::default(), SystemSnapshot::default());
+    assert_eq!(state.active_tab, ActiveTab::Monitor);
+
+    let press_right = KeyEvent::new_with_kind(
+        KeyCode::Right,
+        KeyModifiers::NONE,
+        KeyEventKind::Press,
+    );
+    let release_right = KeyEvent::new_with_kind(
+        KeyCode::Right,
+        KeyModifiers::NONE,
+        KeyEventKind::Release,
+    );
+
+    state.handle_key(press_right, None);
+    assert_eq!(state.active_tab, ActiveTab::Cleanup);
+
+    state.handle_key(release_right, None);
+    assert_eq!(state.active_tab, ActiveTab::Cleanup);
 }

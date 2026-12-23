@@ -11,7 +11,7 @@ pub use theme::{detect_color_enabled, should_disable_color, Theme};
 use crate::config::default_config_path;
 use crate::monitor::SystemMonitor;
 use crossterm::cursor::{Hide, MoveTo, Show};
-use crossterm::event::{self, Event, KeyCode};
+use crossterm::event::{self, Event, KeyCode, KeyEventKind};
 use crossterm::terminal::{
     disable_raw_mode, enable_raw_mode, size, Clear, ClearType, EnterAlternateScreen,
     LeaveAlternateScreen,
@@ -92,6 +92,10 @@ pub fn run_tui(config: crate::config::AppConfig) -> io::Result<()> {
         if event::poll(timeout)? {
             match event::read()? {
                 Event::Key(key) => {
+                    // Windows emits both Press and Release for each key; ignore Release to avoid double-actions.
+                    if key.kind == KeyEventKind::Release {
+                        continue;
+                    }
                     if state.active_tab == ActiveTab::Cleanup
                         && matches!(key.code, KeyCode::Char('s') | KeyCode::Char('S'))
                         && state.prompt == TuiPrompt::None
