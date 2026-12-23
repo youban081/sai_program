@@ -68,3 +68,6 @@ cargo test
 - `src/`: 핵심 엔진(`scanner`, `cleaner`, `duplicates`, `analyzer`, `presets`, `leftovers`, `monitor`, `process`, `startup`, `services`, `safety`, `trash`, `backup`, `config`, `history`, `cli`), 플랫폼 계층(`src/platform/`), TUI(`src/tui/`)
 - `tests/`: 단계별·기능별 통합 테스트
 - `.github/workflows/release.yml`: 크로스 플랫폼 빌드·릴리스 워크플로
+
+## 라이선스
+[MIT License](LICENSE) © 2026 youban081
