@@ -1,3 +1,4 @@
+use crate::i18n::{self, Language};
 use std::path::PathBuf;
 
 /// Parsed non-interactive or interactive CLI command.
@@ -29,8 +30,41 @@ pub enum CliCommand {
     Help,
 }
 
+/// Extracts `--lang <en|ko|ja>` or `--lang=<en|ko|ja>` from CLI arguments and returns
+/// the parsed language along with the remaining arguments.
+pub fn extract_lang_flag(args: &[String]) -> Result<(Option<Language>, Vec<String>), String> {
+    let mut lang: Option<Language> = None;
+    let mut rest = Vec::with_capacity(args.len());
+    let mut idx = 0;
+    while idx < args.len() {
+        let arg = &args[idx];
+        if arg == "--lang" {
+            let value = args
+                .get(idx + 1)
+                .ok_or_else(|| "missing value for --lang (expected: en, ko, ja)".to_string())?;
+            let parsed = Language::from_code(value).ok_or_else(|| {
+                format!("unsupported language '{value}' for --lang (expected: en, ko, ja)")
+            })?;
+            lang = Some(parsed);
+            idx += 2;
+        } else if let Some(value) = arg.strip_prefix("--lang=") {
+            let parsed = Language::from_code(value).ok_or_else(|| {
+                format!("unsupported language '{value}' for --lang (expected: en, ko, ja)")
+            })?;
+            lang = Some(parsed);
+            idx += 1;
+        } else {
+            rest.push(arg.clone());
+            idx += 1;
+        }
+    }
+    Ok((lang, rest))
+}
+
 /// Parses command-line arguments (excluding `argv[0]`).
 pub fn parse_cli_args(args: &[String]) -> Result<CliCommand, String> {
+    let (_, filtered) = extract_lang_flag(args)?;
+    let args = filtered.as_slice();
     if args.is_empty() {
         return Ok(CliCommand::Tui);
     }
@@ -91,22 +125,11 @@ fn parse_flag_u64(args: &[String], flag: &str) -> Result<Option<u64>, String> {
 }
 
 pub fn help_text() -> &'static str {
-    "\
-sai_program - Lightweight Cross-Platform Computer Optimizer (TUI & CLI)
+    i18n::help_text(Language::En)
+}
 
-USAGE:
-  sai_program                                 Launch interactive TUI
-  sai_program --summary [--json]              Dry-run temp summary + top 5 large files
-  sai_program --scan [--include-cache] [--json]
-                                              Dry-run scan of temp (and optional cache) dirs
-  sai_program --presets [--json]              List and dry-run scan browser/dev cache presets
-  sai_program --duplicates <dir> [--min-bytes N] [--json]
-                                              Find duplicate files using size + BLAKE3
-  sai_program --large <dir> [--min-mb N] [--limit N] [--json]
-                                              Analyze largest files in parallel
-  sai_program --help                          Show this help message
-  sai_program --version                       Show version information
-"
+pub fn help_text_for(lang: Language) -> &'static str {
+    i18n::help_text(lang)
 }
 
 pub fn version_text() -> String {

@@ -6,7 +6,7 @@
   - Windows (`x86_64-pc-windows-msvc`): 약 **676 KB** (`692,224 B`)
   - Linux (`x86_64-unknown-linux-gnu`): 약 **930 KB** (`952,600 B`)
 - **안전 우선 설계**: Dry-run 기본값, 복구 가능한 휴지통 이동(`TRASH` 기본), 내장 핵심 OS 프로세스 보호, 화이트리스트, 변경 전 JSON 백업 및 롤백
-- **표준 준수 TUI / CLI**: `NO_COLOR`, 반응형 너비(`Compact` / `Narrow` / `Wide`), 점진적 `Ctrl+C`, `?` 도움말 오버레이, `--json`, `--help`, `--version`
+- **표준 준수 TUI / CLI**: `NO_COLOR`, 반응형 너비(`Compact` / `Narrow` / `Wide`), 다국어 지원(영어·한국어·일본어 자동 감지 및 실시간 전환 `F2`/`i`), 점진적 `Ctrl+C`, `?` 도움말 오버레이, `--json`, `--help`, `--version`
 
 ## 주요 기능
 
@@ -34,11 +34,13 @@ sai_program --scan [--include-cache] [--json]   # 임시/캐시 Dry-run 스캔
 sai_program --presets [--json]                  # 브라우저·개발 도구 캐시 프리셋 스캔
 sai_program --duplicates <dir> [--min-bytes N] [--json]
 sai_program --large <dir> [--min-mb N] [--limit N] [--json]
+sai_program --lang <en|ko|ja> [...]             # 표시 언어 지정 (TUI/CLI 공통, TUI 내 F2 또는 i로 실시간 전환)
 sai_program --version                           # 버전 출력 (-V)
 sai_program --help                              # 도움말 출력 (-h)
 ```
 
 ### 환경변수 및 데이터 경로
+- `SAI_LANG`: 표시 언어 지정 (`en` / `ko` / `ja`, 미지정 시 설정 파일 → `LANG`/`LC_ALL` → Windows OS UI 언어 순으로 자동 감지)
 - `NO_COLOR`: 비어있지 않은 값 설정 시 ANSI 색상 비활성화 (볼드·기호는 유지)
 - 설정 / 백업 / 이력 저장 위치:
   - Windows: `%APPDATA%\sai_program\{config.json, backups\, history.jsonl}`

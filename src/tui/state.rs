@@ -6,6 +6,7 @@ use crate::cleaner::{
 use crate::config::AppConfig;
 use crate::duplicates::{find_duplicates, keep_one_duplicate_candidates, DuplicateReport};
 use crate::history::{append_log, default_history_path, ActionLogEntry};
+use crate::i18n::Language;
 use crate::leftovers::{default_leftover_roots, find_leftover_dirs, to_cleanup_candidates};
 use crate::monitor::{SystemMonitor, SystemSnapshot};
 use crate::platform;
@@ -94,6 +95,14 @@ impl LargeTarget {
         }
     }
 
+    pub fn localized_label(self, lang: Language) -> &'static str {
+        match self {
+            LargeTarget::Temp => lang.pick("Temp", "임시폴더", "一時フォルダ"),
+            LargeTarget::Downloads => lang.pick("Downloads", "다운로드", "ダウンロード"),
+            LargeTarget::Home => lang.pick("Home", "홈 폴더", "ホーム"),
+        }
+    }
+
     pub fn default_min_bytes(self) -> u64 {
         match self {
             LargeTarget::Temp => 10 * 1024 * 1024,
@@ -152,6 +161,15 @@ impl WhitelistSection {
             WhitelistSection::StartupItems => "Startup items",
         }
     }
+
+    pub fn localized_label(self, lang: Language) -> &'static str {
+        match self {
+            WhitelistSection::Paths => lang.pick("Paths", "경로", "パス"),
+            WhitelistSection::FileNames => lang.pick("File names", "파일명", "ファイル名"),
+            WhitelistSection::Processes => lang.pick("Processes", "프로세스", "プロセス"),
+            WhitelistSection::StartupItems => lang.pick("Startup items", "시작프로그램", "スタートアップ"),
+        }
+    }
 }
 
 /// Sub-mode for pending confirmations or inline text entry.
@@ -172,6 +190,7 @@ pub enum TuiPrompt {
 /// UI state shared between the event loop and pure frame renderer.
 pub struct AppState {
     pub active_tab: ActiveTab,
+    pub language: Language,
     pub elevated: bool,
     pub config: AppConfig,
     pub config_path: Option<PathBuf>,
@@ -213,14 +232,16 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(config: AppConfig, snapshot: SystemSnapshot) -> Self {
+        let language = config.language.unwrap_or(Language::En);
         Self {
             active_tab: ActiveTab::Monitor,
+            language,
             elevated: platform::is_elevated(),
             config,
             config_path: None,
             snapshot,
             selected_process: 0,
-            monitor_note: "Keys: j/k select | x terminate | p priority | ? help".to_string(),
+            monitor_note: default_monitor_note(language).to_string(),
             include_cache: false,
             delete_strategy: DeleteStrategy::Trash,
             selected_cleanup: 0,
@@ -234,27 +255,39 @@ impl AppState {
             large_target: LargeTarget::Temp,
             large_report: None,
             discovered_presets: Vec::new(),
-            last_scan_note: "Keys: s scan | u dups | l leftover | g large | b presets | d delete"
-                .to_string(),
+            last_scan_note: default_cleanup_note(language).to_string(),
             last_cleanup_report: None,
             bg_scan: None,
             whitelist_section: WhitelistSection::Paths,
             whitelist_index: 0,
             whitelist_input: String::new(),
-            whitelist_note: "Keys: w section | j/k select | a add | d delete.".to_string(),
+            whitelist_note: default_whitelist_note(language).to_string(),
             startup_entries: Vec::new(),
             selected_startup: 0,
             backups: Vec::new(),
             selected_backup: 0,
             latest_backup: None,
             backup_count: 0,
-            startup_note: "Keys: r refresh | j/k select | x disable | b restore history."
-                .to_string(),
+            startup_note: default_startup_note(language).to_string(),
             services: Vec::new(),
             selected_service: 0,
-            service_note: "Keys: r refresh | j/k select | x stop (whitelist guarded).".to_string(),
+            service_note: default_service_note(language).to_string(),
             should_quit: false,
         }
+    }
+
+    /// Cycles the active display language (`En -> Ko -> Ja -> En`) and persists it if `config_path` is set.
+    pub fn cycle_language(&mut self) {
+        self.language = self.language.next();
+        self.config.language = Some(self.language);
+        if let Some(path) = &self.config_path {
+            let _ = self.config.save_to_file(path);
+        }
+        self.monitor_note = default_monitor_note(self.language).to_string();
+        self.last_scan_note = default_cleanup_note(self.language).to_string();
+        self.whitelist_note = default_whitelist_note(self.language).to_string();
+        self.startup_note = default_startup_note(self.language).to_string();
+        self.service_note = default_service_note(self.language).to_string();
     }
 
     fn active_whitelist_len(&self) -> usize {
@@ -1076,6 +1109,7 @@ impl AppState {
 
         match key.code {
             KeyCode::Char('?') => self.show_help = true,
+            KeyCode::F(2) | KeyCode::Char('i') | KeyCode::Char('I') => self.cycle_language(),
             KeyCode::Char('q') | KeyCode::Char('Q') | KeyCode::Esc => self.should_quit = true,
             KeyCode::Char('1') => self.active_tab = ActiveTab::Monitor,
             KeyCode::Char('2') => self.active_tab = ActiveTab::Cleanup,
@@ -1252,4 +1286,44 @@ impl AppState {
             _ => {}
         }
     }
+}
+
+fn default_monitor_note(lang: Language) -> &'static str {
+    lang.pick(
+        "Keys: j/k select | x terminate | p priority | ? help",
+        "단축키: j/k 선택 | x 종료 | p 우선순위 | ? 도움말",
+        "キー: j/k 選択 | x 終了 | p 優先度 | ? ヘルプ",
+    )
+}
+
+fn default_cleanup_note(lang: Language) -> &'static str {
+    lang.pick(
+        "Keys: s scan | u dups | l leftover | g large | b presets | d delete",
+        "단축키: s 스캔 | u 중복 | l 잔여물 | g 대용량 | b 프리셋 | d 삭제",
+        "キー: s スキャン | u 重複 | l 残存物 | g 大容量 | b プリセット | d 削除",
+    )
+}
+
+fn default_whitelist_note(lang: Language) -> &'static str {
+    lang.pick(
+        "Keys: w section | j/k select | a add | d delete.",
+        "단축키: w 항목전환 | j/k 선택 | a 추가 | d 삭제",
+        "キー: w 区分切替 | j/k 選択 | a 追加 | d 削除",
+    )
+}
+
+fn default_startup_note(lang: Language) -> &'static str {
+    lang.pick(
+        "Keys: r refresh | j/k select | x disable | b restore history.",
+        "단축키: r 새로고침 | j/k 선택 | x 비활성화 | b 백업복구",
+        "キー: r 更新 | j/k 選択 | x 無効化 | b バックアップ復元",
+    )
+}
+
+fn default_service_note(lang: Language) -> &'static str {
+    lang.pick(
+        "Keys: r refresh | j/k select | x stop (whitelist guarded).",
+        "단축키: r 새로고침 | j/k 선택 | x 중지 (제외목록 보호)",
+        "キー: r 更新 | j/k 選択 | x 停止 (除外リスト保護)",
+    )
 }

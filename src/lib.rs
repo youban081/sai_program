@@ -5,6 +5,7 @@ pub mod cli;
 pub mod config;
 pub mod duplicates;
 pub mod history;
+pub mod i18n;
 pub mod leftovers;
 pub mod monitor;
 pub mod platform;

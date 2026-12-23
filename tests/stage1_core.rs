@@ -41,6 +41,7 @@ fn config_json_round_trip() {
         },
         dry_run_default: true,
         max_scan_depth: Some(4),
+        language: None,
     };
 
     cfg.save_to_file(&path).unwrap();

@@ -1,3 +1,4 @@
+use crate::i18n::Language;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io;
@@ -15,6 +16,9 @@ pub struct AppConfig {
     /// Optional recursion depth limit for directory scans.
     #[serde(default)]
     pub max_scan_depth: Option<usize>,
+    /// Preferred display language (`en`, `ko`, `ja`). `None` falls back to auto-detection.
+    #[serde(default)]
+    pub language: Option<Language>,
 }
 
 impl Default for AppConfig {
@@ -23,6 +27,7 @@ impl Default for AppConfig {
             whitelist: Whitelist::default(),
             dry_run_default: true,
             max_scan_depth: None,
+            language: None,
         }
     }
 }
